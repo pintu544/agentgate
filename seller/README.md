@@ -59,3 +59,4 @@ Two packaging notes, both forced by the Vercel runtime:
   `signAsync`, `verifyAsync`) on `node:crypto`, and is byte-compatible
   with the real package (checked against a test vector signed by it).
   Everywhere else (local dev included) behaviour is identical.
+
