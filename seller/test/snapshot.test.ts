@@ -49,6 +49,7 @@ vi.mock("@x402/core/server", async (importOriginal) => {
 });
 
 import { createApp } from "../src/app.js";
+import { appendCallLog } from "../src/callLog.js";
 import type { SellerConfig } from "../src/config.js";
 
 const SIGNED_HEADERS = {
@@ -283,9 +284,44 @@ describe("GET /health and /log", () => {
       const res = await request(app).get("/log");
       expect(res.status).toBe(200);
       text = res.text;
-      if (text.includes("denied")) break;
+      if (text.includes("<td>denied</td>")) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    expect(text).toContain("denied");
+    expect(text).toContain("<td>denied</td>");
+  });
+
+  it("redacts public identifiers and topics while rendering call metadata and counts", async () => {
+    const { app, callLogPath } = await makeApp();
+    const ts = "2026-12-04T12:00:00.000Z";
+    const caller = `0x1234${"a".repeat(32)}abcd`;
+    const claimedAddress = `0x5678${"b".repeat(32)}ef90`;
+    const settlement = `0x9abc${"c".repeat(56)}1234`;
+    const topic = "Confidential prospect research";
+    await appendCallLog(
+      { ts, caller, verified: true, result: "served", topic, settlement, amount: "1000", asset: "USDC" },
+      callLogPath,
+    );
+    await appendCallLog(
+      { ts, caller: null, claimedAddress, verified: false, result: "denied" },
+      callLogPath,
+    );
+    await appendCallLog(
+      { ts, caller: "0x12", verified: true, result: "payment-required", settlement: "0x34" },
+      callLogPath,
+    );
+
+    const res = await request(app).get("/log");
+    expect(res.status).toBe(200);
+    for (const privateValue of [topic, caller, claimedAddress, settlement]) {
+      expect(res.text).not.toContain(privateValue);
+    }
+    expect(res.text).toContain(`<td>${ts}</td><td>0x1234…abcd</td>`);
+    expect(res.text).toContain("<td>claimed: 0x5678…ef90</td><td>no</td>");
+    expect(res.text).toContain("<td>yes</td><td>served</td><td>1000</td><td>USDC</td>");
+    expect(res.text).toContain("<td>0x9abc…1234</td>");
+    expect(res.text).toContain(
+      "<td>[redacted]</td><td>—</td><td>yes</td><td>payment-required</td><td></td><td></td><td></td><td>[redacted]</td>",
+    );
+    expect(res.text).toContain("Served: 1 · Denied: 1 · Payment-required: 1");
   });
 });

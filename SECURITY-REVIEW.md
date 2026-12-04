@@ -27,6 +27,8 @@ Add a startup-time check: if the service is in production (`NODE_ENV === "produc
 
 ### F2 — MEDIUM: Unauthenticated public call log exposes business-sensitive data
 
+**Status: Fixed (2026-12-04).** Public `/log` omits topics, truncates valid addresses and settlement hashes, and redacts malformed values. The page shows aggregate result counts, and the server-side JSONL retains the original data.
+
 **File:** `src/app.ts:271-292`
 **Category:** Information leakage / missing access control
 

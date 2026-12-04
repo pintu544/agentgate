@@ -63,6 +63,17 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function displayLogIdentifier(value: unknown, hexLength: number): string {
+  if (value == null) return "—";
+  if (
+    typeof value !== "string" ||
+    value.length !== hexLength + 2 ||
+    !value.startsWith("0x") ||
+    /[^0-9a-f]/i.test(value.slice(2))
+  ) return "[redacted]";
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
+
 /** Records every /api/snapshot attempt once the response finishes. */
 function callLogContext(cfg: SellerConfig) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -275,15 +286,19 @@ export function createApp(overrides: Partial<SellerConfig> = {}) {
   app.post("/api/snapshot", ...chain);
 
   app.get("/log", async (_req, res) => {
-    const entries = (await readCallLog(cfg.callLogPath)).slice(-200).reverse();
-    const rows = entries
+    const entries = await readCallLog(cfg.callLogPath);
+    const counts: Record<CallResult, number> = { served: 0, denied: 0, "payment-required": 0 };
+    for (const { result } of entries) {
+      if (Object.hasOwn(counts, result)) counts[result]++;
+    }
+    const rows = entries.slice(-200).reverse()
       .map(
         (e) =>
-          `<tr><td>${escapeHtml(e.ts)}</td><td>${escapeHtml(e.caller ?? "—")}</td>` +
-          `<td>${escapeHtml(e.claimedAddress ? `claimed: ${e.claimedAddress}` : "—")}</td>` +
+          `<tr><td>${escapeHtml(e.ts)}</td><td>${escapeHtml(displayLogIdentifier(e.caller, 40))}</td>` +
+          `<td>${e.claimedAddress == null ? "—" : `claimed: ${escapeHtml(displayLogIdentifier(e.claimedAddress, 40))}`}</td>` +
           `<td>${e.verified ? "yes" : "no"}</td><td>${escapeHtml(e.result)}</td>` +
-          `<td>${escapeHtml(e.topic ?? "")}</td><td>${escapeHtml(e.error ?? "")}</td>` +
-          `<td>${escapeHtml(e.settlement ?? "")}</td></tr>`,
+          `<td>${escapeHtml(e.amount ?? "")}</td><td>${escapeHtml(e.asset ?? "")}</td>` +
+          `<td>${escapeHtml(e.error ?? "")}</td><td>${escapeHtml(displayLogIdentifier(e.settlement, 64))}</td></tr>`,
       )
       .join("\n");
     res
@@ -293,9 +308,11 @@ export function createApp(overrides: Partial<SellerConfig> = {}) {
       .type("html")
       .send(
         `<!doctype html><html><head><meta charset="utf-8"><title>AgentGate — call log</title></head>` +
-          `<body><h1>AgentGate call log</h1><p>Every POST /api/snapshot attempt, newest first.</p>` +
+          `<body><header><h1>AgentGate call log</h1>` +
+          `<p>Total recorded attempts by result — Served: ${counts.served} · Denied: ${counts.denied} · Payment-required: ${counts["payment-required"]}</p>` +
+          `<p>Latest 200 attempts, newest first.</p></header>` +
           `<table border="1" cellspacing="0" cellpadding="4"><thead><tr><th>Time (UTC)</th><th>Caller</th>` +
-          `<th>Claimed</th><th>Verified</th><th>Result</th><th>Topic</th><th>Error</th><th>Settlement tx</th></tr></thead>` +
+          `<th>Claimed</th><th>Verified</th><th>Result</th><th>Amount</th><th>Asset</th><th>Error</th><th>Settlement tx</th></tr></thead>` +
           `<tbody>${rows}</tbody></table></body></html>`,
       );
   });

@@ -364,18 +364,19 @@ describe("QA: content-type and body handling", () => {
 });
 
 describe("QA: log integrity and XSS", () => {
-  it("topic containing HTML is escaped on /log (no stored XSS)", async () => {
-    const { app } = await makeApp();
+  it("omits topics containing HTML from /log and keeps them in JSONL", async () => {
+    const { app, callLogPath } = await makeApp();
     const evil = '<script>alert(1)</script>';
     const res = await request(app).post("/api/snapshot").set(SIGNED_HEADERS).send({ topic: evil });
     expect(res.status).toBe(200);
-    const logText = await logPageContaining(app, "&lt;script&gt;");
-    console.log("[qa] /log contains raw script?", logText.includes(evil), "| escaped?", logText.includes("&lt;script&gt;"));
-    expect(logText.includes(evil)).toBe(false);
-    expect(logText.includes("&lt;script&gt;")).toBe(true);
+    expect((await readLog(callLogPath))[0]?.topic).toBe(evil);
+    const logText = await logPageContaining(app, "<td>served</td>");
+    expect(logText).toContain("<td>served</td>");
+    expect(logText).not.toContain("alert(1)");
+    expect(logText).not.toContain("<th>Topic</th>");
   });
 
-  it("attacker-controlled x-self-agent-address on a DENIED request is escaped on /log", async () => {
+  it("redacts an attacker-controlled malformed claimed address on /log", async () => {
     verifyMock.mockResolvedValue({ valid: false, error: "Invalid signature" });
     const { app } = await makeApp();
     const evilAddr = '</td><script>alert(2)</script>';
@@ -384,11 +385,10 @@ describe("QA: log integrity and XSS", () => {
       .set({ ...SIGNED_HEADERS, "x-self-agent-address": evilAddr })
       .send({ topic: "Acme" });
     const logText = await logPageContaining(app, "claimed:");
-    console.log("[qa] /log contains raw addr script?", logText.includes("<script>alert(2)</script>"));
-    expect(logText.includes("<script>alert(2)</script>")).toBe(false);
     // W3: the denied entry's claimed address renders in the Claimed
-    // column (escaped, "claimed:"-prefixed), never as the caller.
-    expect(logText).toContain("claimed: &lt;/td&gt;&lt;script&gt;alert(2)&lt;/script&gt;");
+    // column with the "claimed:" prefix.
+    expect(logText).not.toContain("alert(2)");
+    expect(logText).toContain("claimed: [redacted]");
   });
 
   it("W3 regression: denied entries keep the claimed address apart from the caller", async () => {
@@ -410,7 +410,8 @@ describe("QA: log integrity and XSS", () => {
     expect(entries[0]?.claimedAddress).toBe("0xVictimVictimVictimVictimVictimVictim12");
     expect(entries[0]?.verified).toBe(false);
     // And /log renders it distinctly, prefixed "claimed:".
-    const logText = await logPageContaining(app, "claimed: 0xVictim");
-    expect(logText).toContain("claimed: 0xVictimVictimVictimVictimVictimVictim12");
+    const logText = await logPageContaining(app, "claimed: [redacted]");
+    expect(logText).toContain("claimed: [redacted]");
+    expect(logText).not.toContain("0xVictimVictimVictimVictimVictimVictim12");
   });
 });
