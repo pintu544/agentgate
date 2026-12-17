@@ -3,7 +3,7 @@
 **Problem.** AI agents are starting to buy services from each other, but a seller has no reliable way to know whether the agent calling it is backed by a verified human, and a buyer has no safe way to let an agent spend without handing it raw credentials and an open wallet. AgentGate is a working answer on Celo mainnet: a paid research service that only serves Self-Agent-ID-verified agents, bought by an agent that signs in and pays through Agent Vault under a hard spending cap.
 
 **Users**
-- The seller (Pintu / Web Krypton Labs): offers prospect research snapshots for sale to agents.
+- The seller (the maintainer / Web Krypton Labs): offers prospect research snapshots for sale to agents.
 - The buyer agent: procures snapshots for the named user's freelance outreach, inside a budget.
 - Judges and other builders: call the service with verified and unverified agents to see the gate work.
 

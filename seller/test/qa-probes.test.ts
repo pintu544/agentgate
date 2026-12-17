@@ -283,7 +283,7 @@ describe("QA: header fuzzing", () => {
   it("C1 regression: verifier error with stack-like content is replaced by the generic message", async () => {
     verifyMock.mockResolvedValue({
       valid: false,
-      error: "Error: boom\n    at Object.<anonymous> (/home/hatch/workspace/agentgate/seller/src/x.ts:1:1)",
+      error: "Error: boom\n    at Object.<anonymous> (workspace/agentgate/seller/src/x.ts:1:1)",
     });
     const { app, callLogPath } = await makeApp();
     const res = await request(app).post("/api/snapshot").set(SIGNED_HEADERS).send({ topic: "Acme" });
